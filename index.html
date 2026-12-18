@@ -94,6 +94,18 @@
   .tot{font-size:16px;margin:4px 0 12px}
   .copyrow{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
 
+  /* 取れ高 */
+  .ytable td{vertical-align:middle}
+  .ytable input{font-size:18px;height:44px;border:1px solid var(--line);border-radius:8px;padding:0 8px;width:100%}
+  .ytable input.mai{width:70px}
+  .ytable .unit{color:var(--muted);font-size:14px;white-space:nowrap}
+  .ytable tr.sec td{background:#eef1f5;font-weight:bold}
+  .ytable td.res{text-align:right;white-space:nowrap;font-weight:bold}
+  .ytable td.res.bad{color:var(--ng);font-weight:normal}
+  .ycols{display:grid;grid-template-columns:1.4fr 1fr;gap:12px;align-items:start}
+  .ycols>.card:last-child{position:sticky;top:8px}
+  .plus{min-width:44px;height:44px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:20px}
+  @media (max-width:900px){.ycols{grid-template-columns:1fr}}
   /* 設定 */
   .set label{display:block;font-weight:bold;margin:14px 0 6px}
   .set textarea,.set input[type=text]{width:100%;font-size:16px;border:1px solid var(--line);border-radius:8px;padding:8px}
@@ -118,6 +130,7 @@
   <nav>
     <button data-tab="input" class="on">入力</button>
     <button data-tab="list">一覧・確認</button>
+    <button data-tab="yield">取れ高</button>
     <button data-tab="summary">日報用集計</button>
     <button data-tab="settings">設定</button>
   </nav>
@@ -160,12 +173,36 @@
     <div id="sumBody"></div>
   </section>
 
+  <!-- 取れ高 -->
+  <section class="tab" id="tab-yield">
+    <div class="ycols">
+      <div class="card">
+        <h2>作業指示書の取れ高<span class="sub">kgで入力。複数ある時は「＋」で足し算（例：27.8+70.1）</span></h2>
+        <div id="yieldInputs"></div>
+      </div>
+      <div class="card">
+        <h2>日報の「仕掛kg」<span class="sub">原料ごとの合計</span></h2>
+        <div id="yieldSum"></div>
+      </div>
+    </div>
+  </section>
+
   <!-- 設定 -->
   <section class="tab set" id="tab-settings">
     <div class="card">
       <label for="staffText">名前の一覧（1行に1人。並び順がボタンの順になります）</label>
       <textarea id="staffText"></textarea>
       <div class="toolbar" style="margin-top:8px"><button class="sbtn" id="saveStaff">名前の一覧を保存</button></div>
+
+      <label for="ymText">取れ高の品目（1行に「指示書の品目名,日報の原料名,単位」。単位は kg か 枚）</label>
+      <textarea id="ymText" style="height:260px"></textarea>
+      <div class="toolbar" style="margin-top:8px">
+        <span>パイン1枚＝</span><input type="text" id="pineKg" style="width:80px" inputmode="decimal"><span>kg</span>
+        <button class="sbtn" id="saveYm">品目の一覧を保存</button>
+        <button class="sbtn" id="resetYm">初期値に戻す</button>
+      </div>
+      <p class="note">日報の原料名を空欄にした品目は、取れ高は記録しますが日報の仕掛kgには入れません（例：ブルーベリー）。「未設定」のままの品目は集計画面で警告が出ます。<br>
+      日報の原料名に使えるもの：<span id="ymNames"></span></p>
 
       <label for="gasUrl">データ共有用URL（Google Apps ScriptのウェブアプリURL）</label>
       <input type="text" id="gasUrl" placeholder="https://script.google.com/macros/s/xxxx/exec">
@@ -243,10 +280,39 @@ const store = {
   keys(){ const s = new Set(Object.keys(mem)); try{ for(let i=0;i<localStorage.length;i++) s.add(localStorage.key(i)); }catch(e){} return [...s]; }
 };
 const K_ENT = d => 'kyk_cut_entries_' + d;
+const K_YLD = d => 'kyk_cut_yield_' + d;
+const UNSET = '未設定';
+const DEFAULT_YM = [
+  '#カット指示書',
+  '緑キウイ1/4ブロック,キウイ,kg','緑キウイ1/8ブロック,キウイ,kg','緑キウイ1/4スライス,キウイ,kg','キウイ丸剥き,キウイ,kg',
+  'いちご&パイン用いちご,いちご,kg','いちご1/4カット,いちご,kg','いちご1/2カット,いちご,kg','ディッシュ用いちご,いちご,kg',
+  'ブルーベリー,,kg','沖縄すいか,すいか,kg','柿ブロック,柿,kg','ハネジューメロン,ハネジューメロン,kg','梨ブロック,梨,kg',
+  '#仕掛作業指示書',
+  'オレンジスマイル,オレンジ,kg','オレンジ半分,オレンジ,kg',
+  'グレープ赤スマイル,グレープフルーツ赤,kg','グレープ赤半分,グレープフルーツ赤,kg','グレープフルーツ丸剥き,グレープフルーツ赤,kg',
+  '赤肉メロンブロック,輸入赤肉メロン,kg','赤ぶどう,ぶどう,kg','シャインマスカット,シャインマスカット,kg',
+  'S&Wパイン,未設定,枚','MVパイン,未設定,枚','通常パイン,未設定,枚','お得パイン,未設定,枚','パインホール,未設定,枚',
+  'ゴールドパイン,未設定,枚','台湾パイン,未設定,枚',
+  'MIXディッシュ用熊本みかん,熊本みかん,kg','ローソン用熊本みかん,熊本みかん,kg','ローソン用蜜るみかん,蜜るみかん,kg'
+].join('\n');
+function parseYM(txt){
+  const out=[]; let sec='';
+  for(const raw of txt.split(/\r?\n/)){
+    const l=raw.trim(); if(!l) continue;
+    if(l.startsWith('#')){ sec=l.slice(1).trim(); continue; }
+    const [name,gen='',unit='kg']=l.split(',').map(x=>x.trim());
+    if(name) out.push({name,gen,unit:unit==='枚'?'枚':'kg',sec});
+  }
+  return out;
+}
 
 /* ===== 状態 ===== */
 let staff = store.get('kyk_cut_staff', DEFAULT_STAFF);
 let gasUrl = store.get('kyk_cut_gas', '');
+let ymText = store.get('kyk_cut_ym', DEFAULT_YM);
+let ym = parseYM(ymText);
+let pineKg = store.get('kyk_cut_pinekg', 8);
+let yields = {};
 let curDate = todayStr();
 let entries = [];
 let sel = { names:new Set(), item:null, start:null, end:null };
@@ -276,6 +342,7 @@ function loadDay(d){
   curDate = d; dateEl.value = d;
   const dt = new Date(d+'T00:00:00'); document.getElementById('dow').textContent = '('+DOW[dt.getDay()]+')';
   entries = store.get(K_ENT(d), []);
+  yields = store.get(K_YLD(d), {});
   resetSel(true); renderAll();
 }
 function shiftDay(n){ const dt=new Date(curDate+'T00:00:00'); dt.setDate(dt.getDate()+n); loadDay(dt.getFullYear()+'-'+p2(dt.getMonth()+1)+'-'+p2(dt.getDate())); }
@@ -582,7 +649,7 @@ document.getElementById('saveGas').onclick=()=>{ gasUrl=document.getElementById(
 document.getElementById('pushBtn').onclick=async()=>{
   if(!gasUrl){ toast('先にURLを設定してください'); return; }
   try{
-    const r=await fetch(gasUrl,{method:'POST',body:JSON.stringify({date:curDate,entries})});
+    const r=await fetch(gasUrl,{method:'POST',body:JSON.stringify({date:curDate,entries,yields})});
     const j=await r.json(); toast(j.ok?`${curDate} を送信しました（${entries.length}件）`:'送信エラー：'+(j.error||''));
   }catch(e){ toast('送信できませんでした（通信を確認してください）'); }
 };
@@ -592,14 +659,106 @@ document.getElementById('pullBtn').onclick=async()=>{
   try{
     const r=await fetch(gasUrl+'?date='+encodeURIComponent(curDate)); const j=await r.json();
     if(!j.ok) throw new Error(j.error);
-    entries=j.entries; saveDay(); renderAll(); toast(`${entries.length}件読み込みました`);
+    entries=j.entries; saveDay(); if(j.yields){ yields=j.yields; store.set(K_YLD(curDate),yields); } renderAll(); toast(`${entries.length}件読み込みました`);
   }catch(e){ toast('読み込めませんでした'); }
 };
+
+/* ===== 取れ高 ===== */
+function evalExpr(s){
+  if(s==null) return null; s=String(s).replace(/[＋]/g,'+').replace(/[．]/g,'.').replace(/\s/g,'');
+  if(s==='') return null;
+  if(!/^[0-9.+]+$/.test(s)) return NaN;
+  let t=0; for(const p of s.split('+')){ if(p==='') continue; const v=Number(p); if(isNaN(v)) return NaN; t+=v; }
+  return t;
+}
+function yieldKg(it){
+  const y=yields[it.name]||{};
+  const kg=evalExpr(y.kg); const mai=evalExpr(y.mai);
+  if(Number.isNaN(kg)||Number.isNaN(mai)) return NaN;
+  if(kg==null && mai==null) return null;
+  return (it.unit==='枚' ? (mai||0)*pineKg : 0) + (kg||0);
+}
+function r2(v){ return Math.round(v*100)/100; }
+function renderYield(){
+  const el=document.getElementById('yieldInputs'); if(!el) return;
+  let h='<table class="ytable"><tbody>'; let sec=null;
+  ym.forEach((it,i)=>{
+    if(it.sec!==sec){ sec=it.sec; if(sec) h+=`<tr class="sec"><td colspan="3">${esc(sec)}</td></tr>`; }
+    const y=yields[it.name]||{}; const v=yieldKg(it);
+    const genLbl = it.gen===UNSET ? '<span style="color:var(--ng)">→ 日報の原料が未設定</span>' : it.gen ? '→ '+esc(it.gen) : '<span class="unit">→ 日報に入れない</span>';
+    h+=`<tr><td style="width:38%">${esc(it.name)}<div class="unit">${genLbl}</div></td><td><div style="display:flex;gap:6px;align-items:center">`+
+      (it.unit==='枚' ? `<input class="mai" inputmode="decimal" data-y="${i}" data-f="mai" value="${esc(y.mai||'')}"><span class="unit">枚＋</span>` : '')+
+      `<input inputmode="decimal" data-y="${i}" data-f="kg" value="${esc(y.kg||'')}"><span class="unit">kg</span><button class="plus" data-plus="${i}" title="足し算">＋</button></div></td>`+
+      `<td class="res ${Number.isNaN(v)?'bad':''}" id="yres${i}" style="width:90px">${v==null?'':Number.isNaN(v)?'数字を確認':r2(v)+' kg'}</td></tr>`;
+  });
+  el.innerHTML=h+'</tbody></table>';
+  el.querySelectorAll('input[data-y]').forEach(inp=>{
+    inp.oninput=()=>{
+      const it=ym[+inp.dataset.y]; const y=yields[it.name]||(yields[it.name]={});
+      y[inp.dataset.f]=inp.value; if(!y.kg && !y.mai) delete yields[it.name];
+      store.set(K_YLD(curDate),yields);
+      const v=yieldKg(it); const c=document.getElementById('yres'+inp.dataset.y);
+      c.textContent = v==null?'':Number.isNaN(v)?'数字を確認':r2(v)+' kg'; c.classList.toggle('bad',Number.isNaN(v));
+      renderYieldSum();
+    };
+  });
+  el.querySelectorAll('[data-plus]').forEach(b=>b.onclick=()=>{
+    const inp=el.querySelector(`input[data-y="${b.dataset.plus}"][data-f="kg"]`);
+    if(inp.value && !inp.value.endsWith('+')) inp.value+='+';
+    inp.focus(); inp.dispatchEvent(new Event('input'));
+  });
+  renderYieldSum();
+}
+function yieldTotals(){
+  const tot={}, unset=[], bad=[];
+  for(const it of ym){
+    const v=yieldKg(it); if(v==null) continue;
+    if(Number.isNaN(v)){ bad.push(it.name); continue; }
+    if(!it.gen) continue;
+    if(it.gen===UNSET || !itemOf(it.gen)){ unset.push(it.name); continue; }
+    tot[it.gen]=(tot[it.gen]||0)+v;
+  }
+  return {tot,unset,bad};
+}
+function yieldTSV(){
+  /* 日報のF列：7行目（スウィーティオパインの見出し行）から216行目まで */
+  const {tot}=yieldTotals(); const lines=[];
+  for(let r=7;r<=216;r++) lines.push('');
+  for(const it of ITEMS.filter(i=>i.g==='A')) if(tot[it.name]!=null) lines[it.row-1-7]=String(r2(tot[it.name]));
+  return lines.join('\n');
+}
+function renderYieldSum(){
+  const el=document.getElementById('yieldSum'); if(!el) return;
+  const {tot,unset,bad}=yieldTotals();
+  let h='';
+  if(unset.length) h+=`<div class="warnbox" style="margin:0 0 8px">⚠ 日報の原料が決まっていない品目があり、合計に入っていません：${esc(unset.join('、'))}（設定で指定できます）</div>`;
+  if(bad.length) h+=`<div class="warnbox" style="margin:0 0 8px">⚠ 数字を確認してください：${esc(bad.join('、'))}</div>`;
+  const rows=ITEMS.filter(i=>i.g==='A' && tot[i.name]!=null);
+  if(!rows.length){ el.innerHTML=h+'<div class="empty">取れ高を入力すると、ここに原料ごとの合計が出ます。</div>'; return; }
+  h+='<table><thead><tr><th>日報の原料</th><th class="num">仕掛kg</th><th>日報のセル</th></tr></thead><tbody>'+
+    rows.map(i=>`<tr><td>${esc(i.name)}</td><td class="num">${r2(tot[i.name])}</td><td>F${i.row-1}</td></tr>`).join('')+'</tbody></table>';
+  h+=`<div class="copyrow" style="margin-top:10px"><button class="big primary" id="cpY" style="min-height:48px;font-size:16px">仕掛kgを一括コピー → 日報の F7 に貼り付け</button></div>
+      <p class="note">日報のその日のシートで F7 を選んで貼り付けると、各原料の見出し行に仕掛kgが入ります（F7〜F216を上書きします）。</p>`;
+  el.innerHTML=h;
+  document.getElementById('cpY').onclick=()=>copyText(yieldTSV(),'仕掛kg');
+}
+document.getElementById('saveYm').onclick=()=>{
+  const txt=document.getElementById('ymText').value; const list=parseYM(txt);
+  const badGen=[...new Set(list.filter(x=>x.gen && x.gen!==UNSET && !itemOf(x.gen)).map(x=>x.gen))];
+  if(badGen.length && !confirm('日報にない原料名があります：'+badGen.join('、')+'\nこのまま保存しますか？（その品目は合計に入りません）')) return;
+  const pk=Number(document.getElementById('pineKg').value); if(pk>0){ pineKg=pk; store.set('kyk_cut_pinekg',pk); }
+  ymText=txt; ym=list; store.set('kyk_cut_ym',txt); renderAll(); toast('品目の一覧を保存しました');
+};
+document.getElementById('resetYm').onclick=()=>{ if(!confirm('品目の一覧を初期値に戻しますか？')) return; ymText=DEFAULT_YM; ym=parseYM(ymText); store.set('kyk_cut_ym',ymText); renderAll(); };
 
 function renderAll(){
   renderInput(); renderList(); renderSummary();
   document.getElementById('staffText').value=staff.join('\n');
   document.getElementById('gasUrl').value=gasUrl;
+  renderYield();
+  document.getElementById('ymText').value=ymText;
+  document.getElementById('pineKg').value=pineKg;
+  document.getElementById('ymNames').textContent=ITEMS.filter(i=>i.g==='A').map(i=>i.name).join('、');
 }
 loadDay(curDate);
 </script>
