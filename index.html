@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>カット室 作業記録</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --card:#fff; --line:#d5d9df; --text:#1f2933; --muted:#6b7480;
+    --pri:#1f6feb; --pri-weak:#dbe8ff; --ok:#1a7f37; --ok-weak:#dcf3e3;
+    --ng:#c62828; --ng-weak:#fde2e2; --warn:#b45309; --warn-weak:#fff1d6;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;}
+  button{font:inherit;color:inherit;cursor:pointer}
+  header{display:flex;align-items:center;gap:12px;padding:8px 14px;background:#24303f;color:#fff;flex-wrap:wrap}
+  header h1{font-size:18px;margin:0 8px 0 0;white-space:nowrap}
+  .datebox{display:flex;align-items:center;gap:4px}
+  .datebox button{background:#3a4a5e;border:0;color:#fff;border-radius:8px;width:40px;height:40px;font-size:18px}
+  .datebox input{height:40px;font-size:17px;border-radius:8px;border:0;padding:0 8px}
+  .daylabel{font-size:15px;opacity:.85;min-width:28px}
+  nav{display:flex;gap:6px;margin-left:auto}
+  nav button{background:transparent;border:1px solid #5b6b80;color:#fff;border-radius:8px;padding:8px 16px;font-size:16px}
+  nav button.on{background:#fff;color:#24303f;border-color:#fff;font-weight:bold}
+  main{padding:10px 12px 120px}
+  .tab{display:none}.tab.on{display:block}
+
+  /* 入力画面 */
+  .cols{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:10px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+  .card h2{font-size:16px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+  .step{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;
+    background:var(--pri);color:#fff;font-size:15px}
+  .card h2 .sub{font-weight:normal;color:var(--muted);font-size:13px;margin-left:auto}
+  .grid{display:grid;gap:6px}
+  .names{grid-template-columns:repeat(3,1fr)}
+  .items{grid-template-columns:repeat(3,1fr)}
+  .btn{min-height:50px;border:1px solid var(--line);background:#fff;border-radius:10px;font-size:16px;padding:4px 6px;line-height:1.2}
+  .btn.sel{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:bold}
+  .btn .cnt{display:block;font-size:11px;color:var(--muted)}
+  .btn.sel .cnt{color:#dbe8ff}
+  .grp{font-size:13px;color:var(--muted);margin:10px 0 4px}
+  .grp:first-of-type{margin-top:0}
+  .scroll{max-height:calc(100vh - 290px);overflow:auto;padding-right:2px}
+  .times{grid-template-columns:44px repeat(4,1fr)}
+  .times .hr{display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--muted)}
+  .tbtn{min-height:42px;border:1px solid var(--line);background:#fff;border-radius:8px;font-size:15px;position:relative}
+  .tbtn.busy{background:repeating-linear-gradient(45deg,#eef0f3,#eef0f3 6px,#e3e6ea 6px,#e3e6ea 12px);color:#8a939e}
+  .tbtn.inrange{background:var(--pri-weak);border-color:#a9c6f5}
+  .tbtn.start,.tbtn.end{background:var(--pri);color:#fff;border-color:var(--pri);font-weight:bold}
+  .tbtn.overlap{outline:3px solid var(--ng);outline-offset:-3px}
+  .hint{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.5}
+
+  .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);
+    display:flex;align-items:center;gap:12px;padding:10px 14px;box-shadow:0 -2px 8px rgba(0,0,0,.06)}
+  .bar .sum{flex:1;font-size:17px;line-height:1.4}
+  .bar .sum .muted{color:var(--muted);font-size:14px}
+  .bar .msg{font-size:14px}
+  .big{min-height:58px;padding:0 26px;font-size:19px;border-radius:12px;border:0;font-weight:bold}
+  .primary{background:var(--pri);color:#fff}
+  .primary:disabled{background:#a9b4c2}
+  .ghost{background:#eef0f3;color:var(--text)}
+  .keep{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted);user-select:none}
+  .keep input{width:22px;height:22px}
+
+  /* 一覧 */
+  table{border-collapse:collapse;width:100%;background:#fff}
+  th,td{border:1px solid var(--line);padding:7px 8px;font-size:15px;text-align:left}
+  th{background:#eef1f5;font-weight:bold}
+  td.num,th.num{text-align:right}
+  .sbtn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font-size:14px}
+  .sbtn.del{color:var(--ng);border-color:#f0b4b4}
+  .toolbar{display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap}
+  .toolbar .sp{flex:1}
+  .empty{padding:30px;text-align:center;color:var(--muted);background:#fff;border:1px dashed var(--line);border-radius:12px}
+
+  /* タイムライン */
+  .tl-wrap{overflow:auto;background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:14px}
+  .tl{border-collapse:collapse;font-size:11px}
+  .tl th,.tl td{border:1px solid #e2e5e9;padding:0;height:26px;min-width:22px;text-align:center}
+  .tl th.nm{min-width:74px;font-size:13px;position:sticky;left:0;background:#fff;z-index:1;text-align:left;padding:0 6px}
+  .tl thead th{background:#f3f5f8;font-weight:normal;font-size:11px}
+  .tl td.hour{border-left:2px solid #9aa3ad}
+  .tl td.ov{outline:2px solid var(--ng);outline-offset:-2px}
+
+  /* 集計 */
+  .sumgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+  .sumcard h3{margin:0 0 6px;font-size:16px;display:flex;align-items:center;gap:6px}
+  .sumcard h3 .ph{margin-left:auto;font-weight:normal;font-size:13px;color:var(--muted)}
+  .sumcard table td,.sumcard table th{font-size:14px;padding:4px 6px}
+  .warnbox{background:var(--warn-weak);color:var(--warn);border-radius:8px;padding:6px 8px;font-size:13px;margin-top:6px}
+  .okbox{background:var(--ok-weak);color:var(--ok);border-radius:8px;padding:8px 10px;font-size:14px}
+  .tot{font-size:16px;margin:4px 0 12px}
+  .copyrow{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+
+  /* 設定 */
+  .set label{display:block;font-weight:bold;margin:14px 0 6px}
+  .set textarea,.set input[type=text]{width:100%;font-size:16px;border:1px solid var(--line);border-radius:8px;padding:8px}
+  .set textarea{height:220px}
+  .note{font-size:13px;color:var(--muted);line-height:1.6}
+
+  .toast{position:fixed;top:70px;left:50%;transform:translateX(-50%);background:#24303f;color:#fff;
+    padding:12px 22px;border-radius:10px;font-size:16px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+  .toast.show{opacity:.95}
+  @media (max-width:900px){.cols{grid-template-columns:1fr}.scroll{max-height:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>カット室 作業記録</h1>
+  <div class="datebox">
+    <button id="prevDay" aria-label="前の日">◀</button>
+    <input type="date" id="date">
+    <button id="nextDay" aria-label="次の日">▶</button>
+    <span class="daylabel" id="dow"></span>
+  </div>
+  <nav>
+    <button data-tab="input" class="on">入力</button>
+    <button data-tab="list">一覧・確認</button>
+    <button data-tab="summary">日報用集計</button>
+    <button data-tab="settings">設定</button>
+  </nav>
+</header>
+
+<main>
+  <!-- 入力 -->
+  <section class="tab on" id="tab-input">
+    <div class="cols">
+      <div class="card">
+        <h2><span class="step">1</span>名前<span class="sub">複数選べます</span></h2>
+        <div class="scroll"><div class="grid names" id="names"></div></div>
+      </div>
+      <div class="card">
+        <h2><span class="step">2</span>作業</h2>
+        <div class="scroll" id="items"></div>
+      </div>
+      <div class="card">
+        <h2><span class="step">3</span>時間<span class="sub">開始→終了の順にタップ</span></h2>
+        <div class="scroll"><div class="grid times" id="times"></div></div>
+        <div class="hint">斜線＝選んだ人がすでに記録済みの時間。赤枠＝重なり。<br>終了は「作業が終わった時刻」をタップ（例：8:00〜9:15なら 8:00 → 9:15）。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 一覧 -->
+  <section class="tab" id="tab-list">
+    <div class="toolbar">
+      <strong id="listTitle"></strong><span class="sp"></span>
+      <button class="sbtn" id="csvBtn">CSV出力（この日）</button>
+      <button class="sbtn" id="csvAllBtn">CSV出力（全期間）</button>
+    </div>
+    <div id="listBody"></div>
+    <h3 style="margin:18px 0 0;font-size:16px">人ごとのタイムライン（紙の表との照合用）</h3>
+    <div class="tl-wrap"><div id="timeline"></div></div>
+  </section>
+
+  <!-- 集計 -->
+  <section class="tab" id="tab-summary">
+    <div id="sumBody"></div>
+  </section>
+
+  <!-- 設定 -->
+  <section class="tab set" id="tab-settings">
+    <div class="card">
+      <label for="staffText">名前の一覧（1行に1人。並び順がボタンの順になります）</label>
+      <textarea id="staffText"></textarea>
+      <div class="toolbar" style="margin-top:8px"><button class="sbtn" id="saveStaff">名前の一覧を保存</button></div>
+
+      <label for="gasUrl">データ共有用URL（Google Apps ScriptのウェブアプリURL）</label>
+      <input type="text" id="gasUrl" placeholder="https://script.google.com/macros/s/xxxx/exec">
+      <div class="toolbar" style="margin-top:8px">
+        <button class="sbtn" id="saveGas">URLを保存</button>
+        <button class="sbtn" id="pushBtn">この日をスプレッドシートへ送信</button>
+        <button class="sbtn" id="pullBtn">この日をスプレッドシートから読込</button>
+      </div>
+      <p class="note">URLが空欄の間は、このタブレットの中だけに保存されます（ブラウザのデータを消すと消えます）。複数のタブレットで使う場合や、データを残す場合はURLを設定してください。<br>
+      作業名は日報（人工計測）のカット欄・付帯作業欄と同じ並びに固定しています。日報の行を変えたときはアプリ側も合わせて直します。</p>
+
+      <label>データの取り込み（CSV）</label>
+      <input type="file" id="csvFile" accept=".csv,text/csv">
+      <p class="note">このアプリで出力したCSVを読み込むと、同じ日付のデータに追加されます。</p>
+    </div>
+  </section>
+</main>
+
+<div class="bar" id="bar">
+  <div class="sum" id="sumLine"></div>
+  <label class="keep"><input type="checkbox" id="keep" checked>登録後も名前を残す<br>（次の開始＝今回の終了）</label>
+  <button class="big ghost" id="clearBtn">クリア</button>
+  <button class="big primary" id="saveBtn" disabled>登録</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===== 日報（人工計測）の行と一致させた作業マスター =====
+   row: 日報の明細の最初の行 / cap: 明細の行数 */
+const ITEMS = [
+  {name:'スウィーティオパイン',g:'A',row:8,cap:15},
+  {name:'SEJパイン',g:'A',row:24,cap:7},
+  {name:'りんご',g:'A',row:32,cap:20},
+  {name:'柿',g:'A',row:53,cap:6},
+  {name:'すいか',g:'A',row:60,cap:6},
+  {name:'オレンジ',g:'A',row:67,cap:6},
+  {name:'グレープフルーツ赤',g:'A',row:74,cap:6},
+  {name:'輸入赤肉メロン',g:'A',row:81,cap:14},
+  {name:'キウイ',g:'A',row:96,cap:5},
+  {name:'国産赤肉メロン',g:'A',row:102,cap:5},
+  {name:'マーコット',g:'A',row:108,cap:8},
+  {name:'熊本みかん',g:'A',row:117,cap:6},
+  {name:'いちご',g:'A',row:124,cap:4},
+  {name:'みかん',g:'A',row:129,cap:9},
+  {name:'ぶどう',g:'A',row:139,cap:6},
+  {name:'ハネジューメロン',g:'A',row:146,cap:8},
+  {name:'STOゴールドパイン',g:'A',row:155,cap:8},
+  {name:'梨',g:'A',row:164,cap:8},
+  {name:'シャインマスカット',g:'A',row:173,cap:8},
+  {name:'あいか',g:'A',row:182,cap:8},
+  {name:'蜜るみかん',g:'A',row:191,cap:8},
+  {name:'ボゴールパイン',g:'A',row:200,cap:8},
+  {name:'ピーチパイン',g:'A',row:209,cap:8},
+  {name:'原料洗浄',g:'D',row:309,cap:8},
+  {name:'番重洗浄',g:'D',row:318,cap:8},
+  {name:'原料上げ',g:'D',row:327,cap:8},
+  {name:'清掃',g:'D',row:336,cap:26},
+  {name:'シール貼り',g:'D',row:363,cap:8},
+  {name:'ローソンセブン仕分け',g:'D',row:372,cap:4},
+  {name:'イオン仕分け',g:'D',row:377,cap:4},
+  {name:'容器準備',g:'D',row:382,cap:8},
+  {name:'休憩',g:'X'}
+];
+const BLOCKS = { A:{first:8,last:216,label:'A．原料カット仕掛',cell:'G8'}, D:{first:309,last:389,label:'D．付帯作業',cell:'G309'} };
+const DEFAULT_STAFF = ['川瀧','新田','森田','岩隈','鈴木','内田','伊井','深山','斉藤','藤森','南條','佐々木',
+  '石倉','佐藤け','楠','松井','佐藤ち','中村','田川','伊賀','桐山','上野','高橋','近藤'];
+const T_FIRST = 5*60, T_LAST = 18*60, STEP = 15;
+const DOW = ['日','月','火','水','木','金','土'];
+
+/* ===== 保存（localStorage は使えない環境もあるので安全に） ===== */
+const mem = {};
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v==null ? (k in mem ? mem[k] : d) : JSON.parse(v); }catch(e){ return k in mem ? mem[k] : d; } },
+  set(k, v){ mem[k] = v; try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} },
+  keys(){ const s = new Set(Object.keys(mem)); try{ for(let i=0;i<localStorage.length;i++) s.add(localStorage.key(i)); }catch(e){} return [...s]; }
+};
+const K_ENT = d => 'kyk_cut_entries_' + d;
+
+/* ===== 状態 ===== */
+let staff = store.get('kyk_cut_staff', DEFAULT_STAFF);
+let gasUrl = store.get('kyk_cut_gas', '');
+let curDate = todayStr();
+let entries = [];
+let sel = { names:new Set(), item:null, start:null, end:null };
+let editingId = null;
+
+/* ===== ユーティリティ ===== */
+function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()); }
+function p2(n){ return String(n).padStart(2,'0'); }
+function toMin(s){ const [h,m]=s.split(':').map(Number); return h*60+m; }
+function toStr(m){ return Math.floor(m/60)+':'+p2(m%60); }
+function toStr0(m){ return p2(Math.floor(m/60))+':'+p2(m%60); }
+function hrs(e){ return (toMin(e.end)-toMin(e.start))/60; }
+function fmtH(h){ return (Math.round(h*100)/100).toString(); }
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),1800); }
+function itemOf(name){ return ITEMS.find(i=>i.name===name); }
+function itemColor(name){
+  const i = ITEMS.findIndex(x=>x.name===name);
+  if(name==='休憩') return '#d9dde3';
+  const hue = (i*47)%360; return `hsl(${hue} 70% 82%)`;
+}
+
+/* ===== 日付 ===== */
+const dateEl = document.getElementById('date');
+function loadDay(d){
+  curDate = d; dateEl.value = d;
+  const dt = new Date(d+'T00:00:00'); document.getElementById('dow').textContent = '('+DOW[dt.getDay()]+')';
+  entries = store.get(K_ENT(d), []);
+  resetSel(true); renderAll();
+}
+function shiftDay(n){ const dt=new Date(curDate+'T00:00:00'); dt.setDate(dt.getDate()+n); loadDay(dt.getFullYear()+'-'+p2(dt.getMonth()+1)+'-'+p2(dt.getDate())); }
+document.getElementById('prevDay').onclick=()=>shiftDay(-1);
+document.getElementById('nextDay').onclick=()=>shiftDay(1);
+dateEl.onchange=()=>{ if(dateEl.value) loadDay(dateEl.value); };
+function saveDay(){ store.set(K_ENT(curDate), entries); }
+
+/* ===== タブ ===== */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id==='tab-'+b.dataset.tab));
+  document.getElementById('bar').style.display = b.dataset.tab==='input' ? 'flex' : 'none';
+  renderAll();
+});
+
+/* ===== 入力：名前 ===== */
+function personMinutes(name){
+  let m=0; for(const e of entries) if(e.names.includes(name) && e.item!=='休憩') m+=toMin(e.end)-toMin(e.start); return m;
+}
+function renderNames(){
+  const el=document.getElementById('names');
+  el.innerHTML = staff.map(n=>{
+    const m=personMinutes(n);
+    return `<button class="btn ${sel.names.has(n)?'sel':''}" data-n="${esc(n)}">${esc(n)}<span class="cnt">${m? fmtH(m/60)+'h 記録済':'&nbsp;'}</span></button>`;
+  }).join('');
+  el.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    const n=b.dataset.n; sel.names.has(n)?sel.names.delete(n):sel.names.add(n);
+    if(sel.names.size===1 && sel.start==null) suggestStart();
+    renderInput();
+  });
+}
+/* 1人だけ選んだとき、その人の最後の終了時刻を開始の候補にする */
+function suggestStart(){
+  const n=[...sel.names][0]; let last=null;
+  for(const e of entries) if(e.names.includes(n) && e.id!==editingId){ const m=toMin(e.end); if(last==null||m>last) last=m; }
+  if(last!=null && last<T_LAST){ sel.start=last; sel.end=null; }
+}
+
+/* ===== 入力：作業 ===== */
+function renderItems(){
+  const el=document.getElementById('items');
+  const cnt={}; for(const e of entries) cnt[e.item]=(cnt[e.item]||0)+1;
+  const btn = i => `<button class="btn ${sel.item===i.name?'sel':''}" data-i="${esc(i.name)}">${esc(i.name)}${cnt[i.name]?`<span class="cnt">${cnt[i.name]}件</span>`:''}</button>`;
+  el.innerHTML =
+    `<div class="grp">A．原料カット</div><div class="grid items">${ITEMS.filter(i=>i.g==='A').map(btn).join('')}</div>`+
+    `<div class="grp">D．付帯作業・休憩</div><div class="grid items">${ITEMS.filter(i=>i.g!=='A').map(btn).join('')}</div>`;
+  el.querySelectorAll('button').forEach(b=>b.onclick=()=>{ sel.item = sel.item===b.dataset.i ? null : b.dataset.i; renderInput(); });
+}
+
+/* ===== 入力：時間 ===== */
+function busySlots(){
+  /* 選択中の人が記録済みの15分枠 */
+  const s=new Set();
+  if(!sel.names.size) return s;
+  for(const e of entries){
+    if(e.id===editingId) continue;
+    if(!e.names.some(n=>sel.names.has(n))) continue;
+    for(let m=toMin(e.start); m<toMin(e.end); m+=STEP) s.add(m);
+  }
+  return s;
+}
+function renderTimes(){
+  const el=document.getElementById('times'); const busy=busySlots();
+  let h='';
+  for(let hr=T_FIRST/60; hr<=T_LAST/60; hr++){
+    h+=`<div class="hr">${hr}時</div>`;
+    for(let q=0;q<4;q++){
+      const m=hr*60+q*STEP;
+      if(m>T_LAST){ h+='<div></div>'; continue; }
+      let cls='tbtn';
+      const inR = sel.start!=null && sel.end!=null && m>=sel.start && m<sel.end;
+      if(busy.has(m)) cls+=' busy';
+      if(inR) cls+=' inrange';
+      if(inR && busy.has(m)) cls+=' overlap';
+      if(m===sel.start) cls+=' start';
+      if(m===sel.end) cls+=' end';
+      h+=`<button class="${cls}" data-m="${m}">${toStr(m)}</button>`;
+    }
+  }
+  el.innerHTML=h;
+  el.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    const m=+b.dataset.m;
+    if(sel.start==null || sel.end!=null){ if(m>=T_LAST){ toast('18:00は終了時刻にだけ使えます'); return; } sel.start=m; sel.end=null; }
+    else if(m>sel.start){ sel.end=m; }
+    else { sel.start=m; }
+    renderInput();
+  });
+}
+
+/* ===== 入力：下のバー ===== */
+function overlapNames(){
+  if(sel.start==null||sel.end==null) return [];
+  const out=new Set();
+  for(const e of entries){
+    if(e.id===editingId) continue;
+    const s=toMin(e.start), t=toMin(e.end);
+    if(s<sel.end && sel.start<t) e.names.forEach(n=>{ if(sel.names.has(n)) out.add(n); });
+  }
+  return [...out];
+}
+function renderBar(){
+  const n=[...sel.names];
+  const parts=[];
+  parts.push(n.length? `<b>${esc(n.join('・'))}</b>` : '<span class="muted">① 名前を選ぶ</span>');
+  parts.push(sel.item? `<b>${esc(sel.item)}</b>` : '<span class="muted">② 作業を選ぶ</span>');
+  if(sel.start!=null && sel.end!=null) parts.push(`<b>${toStr(sel.start)}〜${toStr(sel.end)}</b>`);
+  else if(sel.start!=null) parts.push(`<b>${toStr(sel.start)}〜</b> <span class="muted">終了をタップ</span>`);
+  else parts.push('<span class="muted">③ 時間を選ぶ</span>');
+  let sub='';
+  if(n.length && sel.start!=null && sel.end!=null){
+    sub=`<div class="muted">${n.length}人 × ${fmtH((sel.end-sel.start)/60)}時間 ＝ ${fmtH(n.length*(sel.end-sel.start)/60)}人時${editingId?'　（修正中）':''}</div>`;
+  }
+  const ov=overlapNames();
+  if(ov.length) sub+=`<div class="msg" style="color:var(--ng)">⚠ ${esc(ov.join('・'))} はこの時間にすでに記録があります</div>`;
+  document.getElementById('sumLine').innerHTML=parts.join('　／　')+sub;
+  document.getElementById('saveBtn').disabled = !(n.length && sel.item && sel.start!=null && sel.end!=null);
+  document.getElementById('saveBtn').textContent = editingId ? '修正を保存' : '登録';
+}
+function renderInput(){ renderNames(); renderItems(); renderTimes(); renderBar(); }
+
+function resetSel(all){
+  if(all || !document.getElementById('keep').checked){ sel={names:new Set(),item:null,start:null,end:null}; }
+  editingId=null;
+}
+document.getElementById('clearBtn').onclick=()=>{ resetSel(true); renderInput(); };
+document.getElementById('saveBtn').onclick=()=>{
+  const ov=overlapNames();
+  if(ov.length && !confirm(ov.join('・')+' はこの時間にすでに記録があります。このまま登録しますか？')) return;
+  const rec={ id: editingId||uid(), names:[...sel.names].sort((a,b)=>staff.indexOf(a)-staff.indexOf(b)),
+    item: sel.item, start: toStr0(sel.start), end: toStr0(sel.end), at: new Date().toISOString() };
+  if(editingId){ entries = entries.map(e=>e.id===editingId?rec:e); }
+  else entries.push(rec);
+  saveDay();
+  toast(editingId ? '修正しました' : '登録しました');
+  const keep=document.getElementById('keep').checked;
+  const nextStart=sel.end;
+  editingId=null;
+  if(keep){ sel.item=null; sel.start = nextStart<T_LAST ? nextStart : null; sel.end=null; }
+  else resetSel(true);
+  renderAll();
+};
+
+/* ===== 一覧 ===== */
+function sortedEntries(){
+  return [...entries].sort((a,b)=> a.start.localeCompare(b.start) || ITEMS.findIndex(i=>i.name===a.item)-ITEMS.findIndex(i=>i.name===b.item));
+}
+function renderList(){
+  document.getElementById('listTitle').textContent = `${curDate} の記録 ${entries.length}件`;
+  const el=document.getElementById('listBody');
+  if(!entries.length){ el.innerHTML='<div class="empty">この日の記録はまだありません。</div>'; renderTimeline(); return; }
+  el.innerHTML = `<table><thead><tr><th>開始</th><th>終了</th><th>作業</th><th>名前</th><th class="num">人数</th><th class="num">人時</th><th></th></tr></thead><tbody>`+
+    sortedEntries().map(e=>`<tr><td>${toStr(toMin(e.start))}</td><td>${toStr(toMin(e.end))}</td><td>${esc(e.item)}</td><td>${esc(e.names.join('・'))}</td>
+      <td class="num">${e.names.length}</td><td class="num">${fmtH(hrs(e)*e.names.length)}</td>
+      <td style="white-space:nowrap"><button class="sbtn" data-ed="${e.id}">修正</button> <button class="sbtn del" data-del="${e.id}">削除</button></td></tr>`).join('')+
+    `</tbody></table>`;
+  el.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
+    const e=entries.find(x=>x.id===b.dataset.del);
+    if(!confirm(`${e.item} ${e.start}〜${e.end}（${e.names.join('・')}）を削除しますか？`)) return;
+    entries=entries.filter(x=>x.id!==b.dataset.del); saveDay(); renderAll(); toast('削除しました');
+  });
+  el.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{
+    const e=entries.find(x=>x.id===b.dataset.ed);
+    editingId=e.id; sel={names:new Set(e.names),item:e.item,start:toMin(e.start),end:toMin(e.end)};
+    document.querySelector('nav button[data-tab=input]').click();
+  });
+  renderTimeline();
+}
+function renderTimeline(){
+  const el=document.getElementById('timeline');
+  const people = staff.filter(n=>entries.some(e=>e.names.includes(n)));
+  entries.forEach(e=>e.names.forEach(n=>{ if(!people.includes(n)) people.push(n); }));
+  if(!people.length){ el.innerHTML='<div class="empty" style="border:0">記録がありません</div>'; return; }
+  let lo=T_LAST, hi=T_FIRST;
+  entries.forEach(e=>{ lo=Math.min(lo,toMin(e.start)); hi=Math.max(hi,toMin(e.end)); });
+  lo=Math.floor(lo/60)*60; hi=Math.ceil(hi/60)*60;
+  let h='<table class="tl"><thead><tr><th class="nm">名前</th>';
+  for(let m=lo;m<hi;m+=STEP) h+=`<th>${m%60===0?Math.floor(m/60)+'時':''}</th>`;
+  h+='<th class="nm" style="position:static">合計</th></tr></thead><tbody>';
+  for(const n of people){
+    h+=`<tr><th class="nm">${esc(n)}</th>`;
+    for(let m=lo;m<hi;m+=STEP){
+      const hit=entries.filter(e=>e.names.includes(n) && toMin(e.start)<=m && m<toMin(e.end));
+      const cls=(m%60===0?'hour':'')+(hit.length>1?' ov':'');
+      if(hit.length){ const it=hit[0].item; h+=`<td class="${cls}" style="background:${itemColor(it)}" title="${esc(hit.map(x=>x.item).join(' / '))}">${m===toMin(hit[0].start)?esc(it.slice(0,2)):''}</td>`; }
+      else h+=`<td class="${cls}"></td>`;
+    }
+    h+=`<td style="padding:0 6px;white-space:nowrap">${fmtH(personMinutes(n)/60)}h</td></tr>`;
+  }
+  el.innerHTML=h+'</tbody></table>';
+}
+
+/* ===== 日報用集計 ===== */
+/* 同じ作業・同じ開始・同じ終了 → 1行にまとめ、人数を合計 */
+function aggregate(){
+  const out={};
+  for(const it of ITEMS){
+    if(it.g==='X') continue;
+    const map=new Map();
+    for(const e of entries.filter(x=>x.item===it.name)){
+      const k=e.start+'|'+e.end;
+      map.set(k,(map.get(k)||0)+e.names.length);
+    }
+    const rows=[...map.entries()].map(([k,p])=>{ const [s,t]=k.split('|'); return {start:s,end:t,people:p}; })
+      .sort((a,b)=>a.start.localeCompare(b.start)||a.end.localeCompare(b.end));
+    if(rows.length) out[it.name]=rows;
+  }
+  return out;
+}
+function blockTSV(g, agg){
+  /* 日報の G列(開始) H列(終了) I列(人数) に、指定ブロックの先頭行から一括で貼れる形 */
+  const B=BLOCKS[g]; const lines=[];
+  for(let r=B.first;r<=B.last;r++) lines.push(['','','']);
+  for(const it of ITEMS.filter(i=>i.g===g)){
+    (agg[it.name]||[]).slice(0,it.cap).forEach((x,i)=>{ lines[it.row+i-B.first]=[x.start,x.end,String(x.people)]; });
+  }
+  return lines.map(l=>l.join('\t')).join('\n');
+}
+function itemTSV(rows){ return rows.map(x=>[x.start,x.end,x.people].join('\t')).join('\n'); }
+async function copyText(t, label){
+  try{ await navigator.clipboard.writeText(t); toast(label+'をコピーしました'); }
+  catch(e){
+    const ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); toast(label+'をコピーしました'); }catch(_){ toast('コピーできませんでした'); }
+    ta.remove();
+  }
+}
+function renderSummary(){
+  const el=document.getElementById('sumBody'); const agg=aggregate();
+  if(!entries.length){ el.innerHTML='<div class="empty">この日の記録はまだありません。</div>'; return; }
+  let totA=0, totD=0, totBreak=0;
+  for(const e of entries){ const v=hrs(e)*e.names.length; const g=(itemOf(e.item)||{}).g; if(g==='A') totA+=v; else if(g==='D') totD+=v; else totBreak+=v; }
+  const over = ITEMS.filter(i=>agg[i.name] && agg[i.name].length>i.cap);
+  let h=`<div class="tot">原料カット <b>${fmtH(totA)}</b> 人時　／　付帯作業 <b>${fmtH(totD)}</b> 人時　／　休憩 ${fmtH(totBreak)} 人時（日報には入りません）</div>`;
+  h+=`<div class="copyrow">
+      <button class="big primary" id="cpA" style="min-height:48px;font-size:16px">A．原料カットを一括コピー → 日報の ${BLOCKS.A.cell} に貼り付け</button>
+      <button class="big primary" id="cpD" style="min-height:48px;font-size:16px">D．付帯作業を一括コピー → 日報の ${BLOCKS.D.cell} に貼り付け</button></div>`;
+  h+= over.length
+    ? `<div class="warnbox" style="margin-bottom:10px">⚠ 日報の行数が足りない作業があります：${over.map(i=>`${esc(i.name)}（${agg[i.name].length}行／日報${i.cap}行）`).join('、')}。一括コピーには入りきる分だけ入るので、残りは日報に行を足して入力してください。</div>`
+    : `<div class="okbox" style="margin-bottom:10px">一括コピーは、日報のその日のシートで開始時間の列（G列）の該当セルを選んで貼り付けます。開始・終了・人数がまとめて入ります（仕掛kgは今まで通り手入力）。</div>`;
+  h+='<div class="sumgrid">';
+  for(const it of ITEMS){
+    const rows=agg[it.name]; if(!rows) continue;
+    const ph=rows.reduce((s,x)=>s+(toMin(x.end)-toMin(x.start))/60*x.people,0);
+    h+=`<div class="card sumcard"><h3>${esc(it.name)}<span class="ph">${fmtH(ph)}人時 ／ 日報 G${it.row}〜</span></h3>
+      <table><thead><tr><th>開始</th><th>終了</th><th class="num">人数</th></tr></thead><tbody>`+
+      rows.map((x,i)=>`<tr${i>=it.cap?' style="color:var(--ng)"':''}><td>${toStr(toMin(x.start))}</td><td>${toStr(toMin(x.end))}</td><td class="num">${x.people}</td></tr>`).join('')+
+      `</tbody></table><div class="toolbar" style="margin:6px 0 0"><button class="sbtn" data-cp="${esc(it.name)}">この作業だけコピー</button></div></div>`;
+  }
+  el.innerHTML=h+'</div>';
+  document.getElementById('cpA').onclick=()=>copyText(blockTSV('A',agg),'A．原料カット');
+  document.getElementById('cpD').onclick=()=>copyText(blockTSV('D',agg),'D．付帯作業');
+  el.querySelectorAll('[data-cp]').forEach(b=>b.onclick=()=>copyText(itemTSV(agg[b.dataset.cp]),b.dataset.cp));
+}
+
+/* ===== CSV ===== */
+function csvRows(date, list){
+  const out=[];
+  for(const e of list) for(const n of e.names) out.push([date,n,e.item,e.start,e.end,fmtH(hrs(e)),e.id]);
+  return out;
+}
+function downloadCSV(rows, fname){
+  const head=['日付','名前','作業','開始','終了','時間','記録ID'];
+  const body=[head,...rows].map(r=>r.map(v=>/[",\n]/.test(v)?'"'+String(v).replace(/"/g,'""')+'"':v).join(',')).join('\r\n');
+  const blob=new Blob(['\uFEFF'+body],{type:'text/csv'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=fname; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+document.getElementById('csvBtn').onclick=()=>downloadCSV(csvRows(curDate,entries),`カット室作業記録_${curDate}.csv`);
+document.getElementById('csvAllBtn').onclick=()=>{
+  const rows=[]; store.keys().filter(k=>k.startsWith('kyk_cut_entries_')).sort().forEach(k=>rows.push(...csvRows(k.slice(16),store.get(k,[]))));
+  downloadCSV(rows,'カット室作業記録_全期間.csv');
+};
+document.getElementById('csvFile').onchange=async ev=>{
+  const f=ev.target.files[0]; if(!f) return;
+  const txt=(await f.text()).replace(/^\uFEFF/,'');
+  const lines=txt.split(/\r?\n/).slice(1).filter(Boolean);
+  const byDate={};
+  for(const l of lines){
+    const c=l.split(',');
+    if(c.length<5) continue;
+    const [d,n,it,s,t,,id]=c;
+    const key=id||uid()+n;
+    byDate[d]=byDate[d]||{};
+    const g=byDate[d][key]||(byDate[d][key]={id:id||uid(),names:[],item:it,start:s,end:t,at:new Date().toISOString()});
+    g.names.push(n);
+  }
+  let cnt=0;
+  for(const d in byDate){
+    const cur=store.get(K_ENT(d),[]); const ids=new Set(cur.map(e=>e.id));
+    for(const e of Object.values(byDate[d])) if(!ids.has(e.id)){ cur.push(e); cnt++; }
+    store.set(K_ENT(d),cur);
+  }
+  ev.target.value=''; loadDay(curDate); toast(cnt+'件取り込みました');
+};
+
+/* ===== 設定 ===== */
+document.getElementById('saveStaff').onclick=()=>{
+  const list=document.getElementById('staffText').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  if(!list.length){ toast('名前が空です'); return; }
+  staff=[...new Set(list)]; store.set('kyk_cut_staff',staff); renderAll(); toast('名前の一覧を保存しました');
+};
+document.getElementById('saveGas').onclick=()=>{ gasUrl=document.getElementById('gasUrl').value.trim(); store.set('kyk_cut_gas',gasUrl); toast('URLを保存しました'); };
+document.getElementById('pushBtn').onclick=async()=>{
+  if(!gasUrl){ toast('先にURLを設定してください'); return; }
+  try{
+    const r=await fetch(gasUrl,{method:'POST',body:JSON.stringify({date:curDate,entries})});
+    const j=await r.json(); toast(j.ok?`${curDate} を送信しました（${entries.length}件）`:'送信エラー：'+(j.error||''));
+  }catch(e){ toast('送信できませんでした（通信を確認してください）'); }
+};
+document.getElementById('pullBtn').onclick=async()=>{
+  if(!gasUrl){ toast('先にURLを設定してください'); return; }
+  if(entries.length && !confirm('この日のタブレット内の記録を、スプレッドシートの内容で置き換えます。よろしいですか？')) return;
+  try{
+    const r=await fetch(gasUrl+'?date='+encodeURIComponent(curDate)); const j=await r.json();
+    if(!j.ok) throw new Error(j.error);
+    entries=j.entries; saveDay(); renderAll(); toast(`${entries.length}件読み込みました`);
+  }catch(e){ toast('読み込めませんでした'); }
+};
+
+function renderAll(){
+  renderInput(); renderList(); renderSummary();
+  document.getElementById('staffText').value=staff.join('\n');
+  document.getElementById('gasUrl').value=gasUrl;
+}
+loadDay(curDate);
+</script>
+</body>
+</html>
