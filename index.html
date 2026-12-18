@@ -194,6 +194,16 @@
       <textarea id="staffText"></textarea>
       <div class="toolbar" style="margin-top:8px"><button class="sbtn" id="saveStaff">名前の一覧を保存</button></div>
 
+      <label for="workText">入力画面「② 作業」の一覧（1行に「作業名,日報の項目」。「#」で始まる行はグループ名）</label>
+      <textarea id="workText" style="height:260px"></textarea>
+      <div class="toolbar" style="margin-top:8px">
+        <button class="sbtn" id="saveWork">作業の一覧を保存</button>
+        <button class="sbtn" id="resetWork">初期値に戻す</button>
+      </div>
+      <p class="note">例：「セブン,ローソンセブン仕分け」と書くと、ボタン名は「セブン」、日報ではローソンセブン仕分けの行に入ります。「,日報の項目」を省くと同じ名前の項目に入り、「準備,」のように空欄にすると日報には入れません。休憩は「休憩」を指定します。<br>
+      作業名を変えても、すでに登録した記録の作業名は変わりません。<br>
+      日報の項目に使えるもの：<span id="workNames"></span></p>
+
       <label for="ymText">取れ高の品目（「##用紙名」「#欄名」の下に、1行に「品目名,日報の原料名,単位」。単位は kg か 枚）</label>
       <textarea id="ymText" style="height:260px"></textarea>
       <div class="toolbar" style="margin-top:8px">
@@ -266,6 +276,22 @@ const ITEMS = [
   {name:'容器準備',g:'D',row:382,cap:8},
   {name:'休憩',g:'X'}
 ];
+/* 入力画面「② 作業」のボタン一覧（設定で編集可）
+   書式： #グループ名 / 作業名,日報の項目（日報の項目を省くと同じ名前の項目、空欄だと日報に入れない） */
+const DEFAULT_WORK = ['#A．原料カット', ...ITEMS.filter(i=>i.g==='A').map(i=>i.name),
+  '#D．付帯作業・休憩', ...ITEMS.filter(i=>i.g!=='A').map(i=>i.name)].join('\n');
+function parseWork(txt){
+  const out=[]; let grp='';
+  for(const raw of txt.split(/\r?\n/)){
+    const l=raw.trim(); if(!l) continue;
+    if(l.startsWith('#')){ grp=l.slice(1).trim(); continue; }
+    const i=l.indexOf(',');
+    const name=(i<0?l:l.slice(0,i)).trim();
+    const target= i<0 ? (ITEMS.find(x=>x.name===name)?name:'') : l.slice(i+1).trim();
+    if(name && !out.find(x=>x.name===name)) out.push({name,target,grp});
+  }
+  return out;
+}
 const BLOCKS = { A:{first:8,last:216,label:'A．原料カット仕掛',cell:'G8'}, D:{first:309,last:389,label:'D．付帯作業',cell:'G309'} };
 const DEFAULT_STAFF = ['川瀧','新田','森田','岩隈','鈴木','内田','伊井','深山','斉藤','藤森','南條','佐々木',
   '石倉','佐藤け','楠','松井','佐藤ち','中村','田川','伊賀','桐山','上野','高橋','近藤'];
@@ -325,6 +351,8 @@ function parseYM(txt){
 }
 let staff = store.get('kyk_cut_staff', DEFAULT_STAFF);
 let gasUrl = store.get('kyk_cut_gas', '');
+let workText = store.get('kyk_cut_work', DEFAULT_WORK);
+let WORK = parseWork(workText);
 let ymText = store.get('kyk_cut_ym2', DEFAULT_YM);
 let YM = parseYM(ymText), ym = YM.items;
 let ySheet = 0;
@@ -347,9 +375,11 @@ function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(
 function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),1800); }
 function itemOf(name){ return ITEMS.find(i=>i.name===name); }
+function workTarget(name){ const w=WORK.find(x=>x.name===name); return w ? w.target : (itemOf(name)?name:''); }
+function workIndex(name){ const i=WORK.findIndex(x=>x.name===name); return i<0?999:i; }
 function itemColor(name){
-  const i = ITEMS.findIndex(x=>x.name===name);
-  if(name==='休憩') return '#d9dde3';
+  const i = workIndex(name)%999;
+  if(workTarget(name)==='休憩') return '#d9dde3';
   const hue = (i*47)%360; return `hsl(${hue} 70% 82%)`;
 }
 
@@ -378,7 +408,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
 
 /* ===== 入力：名前 ===== */
 function personMinutes(name){
-  let m=0; for(const e of entries) if(e.names.includes(name) && e.item!=='休憩') m+=toMin(e.end)-toMin(e.start); return m;
+  let m=0; for(const e of entries) if(e.names.includes(name) && workTarget(e.item)!=='休憩') m+=toMin(e.end)-toMin(e.start); return m;
 }
 function renderNames(){
   const el=document.getElementById('names');
@@ -404,9 +434,8 @@ function renderItems(){
   const el=document.getElementById('items');
   const cnt={}; for(const e of entries) cnt[e.item]=(cnt[e.item]||0)+1;
   const btn = i => `<button class="btn ${sel.item===i.name?'sel':''}" data-i="${esc(i.name)}">${esc(i.name)}${cnt[i.name]?`<span class="cnt">${cnt[i.name]}件</span>`:''}</button>`;
-  el.innerHTML =
-    `<div class="grp">A．原料カット</div><div class="grid items">${ITEMS.filter(i=>i.g==='A').map(btn).join('')}</div>`+
-    `<div class="grp">D．付帯作業・休憩</div><div class="grid items">${ITEMS.filter(i=>i.g!=='A').map(btn).join('')}</div>`;
+  const grps=[]; for(const w of WORK){ let g=grps.find(x=>x.name===w.grp); if(!g) grps.push(g={name:w.grp,list:[]}); g.list.push(w); }
+  el.innerHTML = grps.map(g=>(g.name?`<div class="grp">${esc(g.name)}</div>`:'')+`<div class="grid items">${g.list.map(btn).join('')}</div>`).join('');
   el.querySelectorAll('button').forEach(b=>b.onclick=()=>{ sel.item = sel.item===b.dataset.i ? null : b.dataset.i; renderInput(); });
 }
 
@@ -505,7 +534,7 @@ document.getElementById('saveBtn').onclick=()=>{
 
 /* ===== 一覧 ===== */
 function sortedEntries(){
-  return [...entries].sort((a,b)=> a.start.localeCompare(b.start) || ITEMS.findIndex(i=>i.name===a.item)-ITEMS.findIndex(i=>i.name===b.item));
+  return [...entries].sort((a,b)=> a.start.localeCompare(b.start) || workIndex(a.item)-workIndex(b.item));
 }
 function renderList(){
   document.getElementById('listTitle').textContent = `${curDate} の記録 ${entries.length}件`;
@@ -559,7 +588,7 @@ function aggregate(){
   for(const it of ITEMS){
     if(it.g==='X') continue;
     const map=new Map();
-    for(const e of entries.filter(x=>x.item===it.name)){
+    for(const e of entries.filter(x=>workTarget(x.item)===it.name)){
       const k=e.start+'|'+e.end;
       map.set(k,(map.get(k)||0)+e.names.length);
     }
@@ -590,10 +619,12 @@ async function copyText(t, label){
 function renderSummary(){
   const el=document.getElementById('sumBody'); const agg=aggregate();
   if(!entries.length){ el.innerHTML='<div class="empty">この日の記録はまだありません。</div>'; return; }
-  let totA=0, totD=0, totBreak=0;
-  for(const e of entries){ const v=hrs(e)*e.names.length; const g=(itemOf(e.item)||{}).g; if(g==='A') totA+=v; else if(g==='D') totD+=v; else totBreak+=v; }
+  let totA=0, totD=0, totBreak=0, totOther=0; const others=new Set();
+  for(const e of entries){ const v=hrs(e)*e.names.length; const t=workTarget(e.item); const g=(itemOf(t)||{}).g;
+    if(g==='A') totA+=v; else if(g==='D') totD+=v; else if(t==='休憩') totBreak+=v; else { totOther+=v; others.add(e.item); } }
   const over = ITEMS.filter(i=>agg[i.name] && agg[i.name].length>i.cap);
   let h=`<div class="tot">原料カット <b>${fmtH(totA)}</b> 人時　／　付帯作業 <b>${fmtH(totD)}</b> 人時　／　休憩 ${fmtH(totBreak)} 人時（日報には入りません）</div>`;
+  if(others.size) h+=`<div class="warnbox" style="margin:0 0 10px">日報の項目に結び付いていない作業があります（${fmtH(totOther)}人時）：${esc([...others].join('、'))}。日報に入れる場合は、設定の「作業の一覧」で日報の項目を指定してください。</div>`;
   h+=`<div class="copyrow">
       <button class="big primary" id="cpA" style="min-height:48px;font-size:16px">A．原料カットを一括コピー → 日報の ${BLOCKS.A.cell} に貼り付け</button>
       <button class="big primary" id="cpD" style="min-height:48px;font-size:16px">D．付帯作業を一括コピー → 日報の ${BLOCKS.D.cell} に貼り付け</button></div>`;
@@ -767,6 +798,14 @@ function renderYieldSum(el){
   el.innerHTML=h;
   document.getElementById('cpY').onclick=()=>copyText(yieldTSV(),'仕掛kg');
 }
+document.getElementById('saveWork').onclick=()=>{
+  const txt=document.getElementById('workText').value; const list=parseWork(txt);
+  if(!list.length){ toast('作業が空です'); return; }
+  const bad=[...new Set(list.filter(w=>w.target && !itemOf(w.target)).map(w=>w.target))];
+  if(bad.length && !confirm('日報にない項目名があります：'+bad.join('、')+'\nこのまま保存しますか？（その作業は日報に入りません）')) return;
+  workText=txt; WORK=list; store.set('kyk_cut_work',txt); renderAll(); toast('作業の一覧を保存しました');
+};
+document.getElementById('resetWork').onclick=()=>{ if(!confirm('作業の一覧を初期値に戻しますか？')) return; workText=DEFAULT_WORK; WORK=parseWork(workText); store.set('kyk_cut_work',workText); renderAll(); };
 document.getElementById('saveYm').onclick=()=>{
   const txt=document.getElementById('ymText').value; const P=parseYM(txt);
   const badGen=[...new Set(P.items.filter(x=>x.gen && x.gen!==UNSET && !itemOf(x.gen)).map(x=>x.gen))];
@@ -782,6 +821,8 @@ function renderAll(){
   document.getElementById('gasUrl').value=gasUrl;
   renderYield();
   document.getElementById('ymText').value=ymText;
+  document.getElementById('workText').value=workText;
+  document.getElementById('workNames').textContent=ITEMS.map(i=>i.name).join('、');
   document.getElementById('pineKg').value=pineKg;
   document.getElementById('ymNames').textContent=ITEMS.filter(i=>i.g==='A').map(i=>i.name).join('、');
 }
